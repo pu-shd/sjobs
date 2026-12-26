@@ -510,24 +510,34 @@ def slurm(root, data):
     action = data["action"]
     job = data.get("id")
     if action == "usage":
+        user = getpass.getuser()
         raw = execute(
             [
                 "sshare",
                 "-nP",
+                "-U",
                 "-u",
-                getpass.getuser(),
+                user,
                 "-o",
-                "Account,RawShares,NormShares,RawUsage,EffectvUsage,FairShare",
+                "Account,RawShares,NormShares,RawUsage,EffectvUsage,FairShare,User",
             ],
             required=False,
         )
-        return {
-            "available": raw is not None,
-            "associations": rows(
-                raw,
-                ["account", "raw_shares", "normalized_shares", "raw_usage", "effective_usage", "fairshare"],
-            ),
-        }
+        fields = [
+            "account",
+            "raw_shares",
+            "normalized_shares",
+            "raw_usage",
+            "effective_usage",
+            "fairshare",
+            "user",
+        ]
+        associations = []
+        for row in rows(raw, fields):
+            if row.pop("user").strip() == user:
+                row["account"] = row["account"].strip()
+                associations.append(row)
+        return {"available": raw is not None, "associations": associations}
     if action == "stats":
         report = history(job, True)
         check(report, "Accounting unavailable or job unknown")

@@ -5,7 +5,7 @@
 Use Homebrew on a Mac or Python 3.11+ on a modern Linux distribution or WSL 2 with `/usr/bin/env -S`. Use the Linux filesystem for WSL projects and settings. The CLI has no third-party Python runtime dependencies. To inspect a specific version, download the assets in a fresh directory.
 
 ```sh
-version=v0.1.0
+version=v0.1.1
 base="https://github.com/pu-shd/sjobs/releases/download/$version"
 curl -fLO "$base/sjobs.pyz"
 curl -fLO "$base/sjobs.pyz.sha256"
