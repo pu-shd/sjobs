@@ -1,6 +1,10 @@
 """Remote Python 3.9+ direct-job monitor. Only the owning monitor signals its child."""
 
 import contextlib
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .runtime import command
 import json
 import os
 import resource
@@ -24,7 +28,7 @@ def supervise():
     spec = task["spec"]
     state = task["state"]
     lease = task["lease"]
-    cmd = task["argv"]
+    cmd = command(spec, Path(task["root"]), folder, lease.get("container"))
     start = time.monotonic()
     last = 0.0
     process = None

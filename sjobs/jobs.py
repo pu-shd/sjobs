@@ -203,19 +203,13 @@ def plan(t, a, argv):
     if not apply and (spec["mode"] == "direct" or a.runtime == "apptainer"):
         return {**preview, "next": "Review and add --yes to run"}
     pkg = files("sjobs")
-    code = pkg.joinpath("worker.py").read_text()
-    # The generated job needs only the runtime adapter, without receiver privileges.
-    batch_code = (
-        "import base64,json,os\nfrom pathlib import Path\n"
-        + code[code.index("def command(") : code.index("def direct_states(")]
-        + code[code.index("def batch(") : code.index("def submit(")]
-    )
+    batch_code = pkg.joinpath("runtime.py").read_text()
     result = call(
         t,
         "run",
         spec=spec,
         apply=apply,
-        monitor=pkg.joinpath("supervisor.py").read_text(),
+        monitor=batch_code + "\n" + pkg.joinpath("supervisor.py").read_text(),
         batch_code=batch_code,
         timeout=600 if spec["runtime"] == "apptainer" else 75,
     )
