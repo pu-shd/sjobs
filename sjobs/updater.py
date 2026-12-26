@@ -129,9 +129,20 @@ def manage(command, args, info):
         if not a.check:
             return subprocess.run([exe, "upgrade", formula], check=False).returncode
         query = subprocess.run(
-            [exe, "outdated", "--formula", "--json=v2", formula], capture_output=True, check=True
+            [exe, "outdated", "--formula", "--json=v2", formula], capture_output=True, check=False
         )
-        result = {"current": ver, "manager": "brew", "available": bool(json.loads(query.stdout)["formulae"])}
+        # A named outdated formula sets exit status 1, even with a valid JSON result.
+        try:
+            entries = json.loads(query.stdout)["formulae"]
+        except (ValueError, TypeError, KeyError) as exc:
+            raise Error("Homebrew returned no usable version report.", 1) from exc
+        if not isinstance(entries, list) or any(
+            not isinstance(entry, dict) or entry.get("name") not in (formula, "sjobs") for entry in entries
+        ):
+            raise Error("Unexpected formula report from Homebrew.", 1)
+        if query.returncode and not (query.returncode == 1 and entries):
+            query.check_returncode()
+        result = {"current": ver, "manager": "brew", "available": bool(entries)}
     else:
         if (a.file is None) != (a.sha256 is None):
             parser.error("--file and --sha256 are required together")
