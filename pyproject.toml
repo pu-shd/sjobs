@@ -1,6 +1,6 @@
 [project]
 name = "sjobs"
-version = "0.1.1"
+version = "0.1.2"
 description = "Slurm, Standalone, and Surplus Resource Utilization Utility"
 requires-python = ">=3.11"
 dependencies = []
