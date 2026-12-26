@@ -45,8 +45,13 @@ elif tool=="sacct":
     print("42|COMPLETED|0:0|1|5|1|1G|00:00:01||node01|"+getpass.getuser())
 elif tool=="sshare":
     assert "-u" in args
-    print("lab|1|0.1|200|0.2|0.6")
-    print("other|1|0.2|200|0.2|0.4")
+    if "User" in args[-1]:
+        print(" lab|1|0.1|200|0.2|0.6|"+getpass.getuser())
+        print("lab|1|0.1|200|0.2|0.6|")
+        print("other|1|0.2|200|0.2|0.4|unrelated-account-user")
+    else:
+        print("lab|1|0.1|200|0.2|0.6")
+        print("other|1|0.2|200|0.2|0.4")
 elif tool=="sprio":
     assert "-j" in args
     print("42|200|50|100|25|0|25")
@@ -149,6 +154,14 @@ def test_array(cli, cluster):
     assert cli("logs", "42_3")["text"] == "3"
     assert (cluster / "results" / "42_3").is_dir()
     assert "--mem=2048M" in calls(cluster)[1]
+
+
+def test_usage_scope(cli, cluster):
+    """Some sites return the entire account tree even when sshare has an explicit user."""
+    report = cli("usage")
+    assert [row["account"] for row in report["associations"]] == ["lab"]
+    assert "user" not in report["associations"][0]
+    assert "-U" in calls(cluster)[0]
 
 
 def test_fairshare_filtered(cli, cluster):
