@@ -59,7 +59,12 @@ def supervise():
             os.killpg(process.pid, signal.SIGTERM)
             # Preserve the process group identity until the final signal.
             time.sleep(1)
-            os.killpg(process.pid, signal.SIGKILL)
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except PermissionError:
+                # Darwin returns EPERM for a group containing only the unreaped child.
+                if process.poll() is None:
+                    raise
         process.wait()
 
     env = {
