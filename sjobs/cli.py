@@ -375,7 +375,10 @@ def main(argv=None):
     as_json = "--json" in raw[: raw.index("--") if "--" in raw else len(raw)]
     try:
         tokens, tail = split(raw)
-        if tokens and tokens[0] in ("install", "update"):
+        operation = next((i for i, x in enumerate(tokens) if x not in ("--json", "--dry-run")), None)
+        if operation is not None and tokens[operation] in ("install", "update"):
+            require(not tail, "No workload arguments allowed here")
+            tokens.insert(0, tokens.pop(operation))
             from . import updater
 
             return updater.entry(tokens)

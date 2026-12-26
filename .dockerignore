@@ -1,0 +1,7 @@
+**
+!build/
+build/*
+!build/sjobs.pyz
+!tools/
+tools/*
+!tools/smoke.py
