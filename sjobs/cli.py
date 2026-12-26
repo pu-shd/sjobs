@@ -83,6 +83,7 @@ def parser():
     q.add_argument(
         "--replace", action="store_true", help="Replace an unbound target, invalidating its recipes"
     )
+    add("history", "Show recent local submission receipts for the selected target")
     add("targets", "List saved targets and execution modes")
     for action in ("discover", "resources", "doctor"):
         q = add(
@@ -105,6 +106,10 @@ def parser():
     ]:
         q = add(command, desc)
         resources(q)
+        if command == "recommend":
+            q.add_argument(
+                "--live", action="store_true", help="Compare a request with a fresh hardware snapshot"
+            )
         q.add_argument("--recipe", required=command == "authorize", help="Named preapproved request")
     q = add("status", "List active Slurm and managed direct jobs")
     q.add_argument("job", nargs="?")
@@ -249,6 +254,11 @@ def overview(t, a):
         t, "doctor" if a.cmd == "doctor" else "discover", modes=t["modes"], nodes=a.nodes, timeout=100
     )
     data.update(target=t["name"], modes=t["modes"])
+    if a.cmd == "doctor":
+        required = {"sbatch", "squeue", "scancel", "sinfo"} if "slurm" in t["modes"] else set()
+        data["missing_commands"] = sorted(required - set(data["tools"]))
+        if data["missing_commands"]:
+            data["exit"] = 1
     if a.security:
         data["security"] = {
             "profile": t["profile"],
@@ -290,6 +300,8 @@ def execute(a, argv):
                     break
         return {"results": items, "exit": 1 if any("error" in row for row in items) else 0}
     t = config.target(a.target)
+    if a.cmd == "history":
+        return {"target": t["name"], "receipts": jobs.receipts(t)}
     if a.cmd in ("doctor", "discover", "status"):
         return overview(t, a)
     if a.cmd == "policy":
@@ -378,6 +390,11 @@ def render(value, indent=""):
                 lines.append(indent + f"{title}: {v}")
         return "\n".join(lines)
     if isinstance(value, list):
+        if any(
+            isinstance(item, dict) and any(isinstance(v, (list, dict)) for v in item.values())
+            for item in value
+        ):
+            return "\n".join(render(item, indent) for item in value)
         if all(isinstance(item, dict) for item in value):
             return "\n".join(
                 indent + "  ".join(f"{key}={val}" for key, val in item.items() if val is not None)

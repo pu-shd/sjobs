@@ -9,8 +9,8 @@ import time
 from importlib.resources import files
 from pathlib import Path
 
-from . import policy
-from .config import directory, job_id, memory, minutes, name, read, require, write
+from . import insights, policy
+from .config import Error, directory, job_id, lock, memory, minutes, name, read, require, write
 from .transport import call
 
 REASONS = {
@@ -139,7 +139,7 @@ def specification(t, a, argv):
         "runtime": a.runtime,
         "image": a.image,
         "sha256": a.sha256,
-        "network": a.network,
+        "network": a.network or a.runtime == "native",
         "surplus": a.surplus,
         "reserve_cpus": a.reserve_cpus,
         "reserve_mib": a.reserve_mib,
@@ -157,6 +157,16 @@ def authorize(t, spec, decision, recipe):
     digest = fingerprint(t, spec, decision)
     write(directory() / "recipes" / t["name"] / (name(recipe) + ".json"), {"digest": digest})
     return {"approved": recipe, "fingerprint": digest}
+
+
+def receipts(t, entry=None):
+    path = directory() / "receipts" / (name(t["name"]) + ".json")
+    with lock():
+        entries = read(path, [])
+        if entry:
+            entries = [entry, *entries[:199]]
+            write(path, entries)
+        return entries
 
 
 def plan(t, a, argv):
@@ -188,11 +198,16 @@ def plan(t, a, argv):
             )
         if spec["gpus"]:
             advice.append("Confirm GPU utilization early in the run and release unused resources.")
+        if getattr(a, "live", False) and not a.dry_run:
+            snapshot = call(t, "discover", modes=[spec["mode"]], timeout=105)
+            preview["inventory"] = insights.compare(spec, snapshot)
         preview["advice"] = advice
         return preview
     if decision["decision"] != "allow":
         return preview
     if a.cmd == "authorize":
+        if a.dry_run:
+            return preview
         require(a.yes and not a.dry_run, "Review the exact command and re-run authorize with --yes")
         return authorize(t, spec, decision, a.recipe)
     apply = a.yes
@@ -220,6 +235,16 @@ def plan(t, a, argv):
     )
     if not apply:
         return {**preview, **result, "next": "Validation passed. Add --yes to submit"}
+    if result.get("job_id"):
+        receipt = {
+            k: spec[k]
+            for k in ("mode", "cpus", "memory_mib", "minutes", "gpus", "array_tasks", "runtime", "surplus")
+        }
+        receipt.update(job_id=result["job_id"], submitted_at=int(time.time()))
+        try:
+            receipts(t, receipt)
+        except (Error, OSError, TypeError):
+            result["warning"] = "Submission succeeded, local receipt unavailable. Keep the job ID."
     return {"target": t["name"], "mode": spec["mode"], **result}
 
 
@@ -234,6 +259,8 @@ def state(t, action, job=None, **kwargs):
         kwargs["timeout"] += 30
     result = call(t, action, id=job, modes=t["modes"], **kwargs)
     result["target"] = t["name"]
+    if action == "stats":
+        return insights.utilization(result)
     if action in ("explain", "status", "priority"):
         for row in result.get("jobs", []):
             if row["state"] == "PENDING":

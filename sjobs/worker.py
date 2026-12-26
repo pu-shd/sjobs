@@ -174,8 +174,12 @@ def gpu_info():
 def inventory(data):
     tools = [tool for tool in TOOLS if shutil.which(tool)]
     total, free = measure()
+    root = Path(data["root"])
     result = {
         "hostname": socket.gethostname(),
+        "free_disk_mib": shutil.disk_usage(root).free // 1048576 if root.is_dir() else None,
+        "platform": sys.platform,
+        "cpu_affinity_supported": hasattr(os, "sched_setaffinity"),
         "python": sys.version.split()[0],
         "tools": tools,
         "workdir_exists": Path(data["root"]).is_dir(),
@@ -384,6 +388,13 @@ def direct(root, spec, monitor):
             "job_id": jid,
             "hostname": socket.gethostname(),
             "state": "STARTING",
+            "enforcement": (
+                "container limits"
+                if spec["runtime"] in ("docker", "podman", "kiri")
+                else "affinity and per-process virtual memory"
+                if sys.platform.startswith("linux")
+                else "advisory CPU and memory"
+            ),
             "heartbeat": int(time.time()),
             "cores": lease["cores"],
             "gpu_ids": lease["gpu_ids"],

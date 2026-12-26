@@ -37,7 +37,7 @@ def supervise():
         signal.signal(sig, lambda *_: stopped.append(True))
 
     def limits():
-        if spec["runtime"] == "native":
+        if spec["runtime"] in ("native", "apptainer"):
             mb = spec["memory_mib"] * 1024 * 1024
             if sys.platform.startswith("linux"):
                 resource.setrlimit(resource.RLIMIT_AS, (mb, mb))
@@ -80,6 +80,7 @@ def supervise():
             "SJOBS_RESULTS": str(folder),
         }
     )
+    last_gpu = 0.0
     try:
         with (folder / "stdout").open("wb") as out, (folder / "stderr").open("wb") as err:
             process = subprocess.Popen(
@@ -102,6 +103,26 @@ def supervise():
                 reason = "CANCELLED"
             elif elapsed >= 60 * spec["minutes"]:
                 reason = "TIMEOUT"
+            if lease["gpu_ids"] and (not last_gpu or now - last_gpu >= 60):
+                last_gpu = now
+                with contextlib.suppress(OSError, subprocess.TimeoutExpired, ValueError):
+                    sample = subprocess.run(
+                        [
+                            "nvidia-smi",
+                            "-i",
+                            ",".join(lease["gpu_ids"]),
+                            "--query-gpu=utilization.gpu",
+                            "--format=csv,noheader,nounits",
+                        ],
+                        capture_output=True,
+                        text=True,
+                        timeout=4,
+                        check=False,
+                    )
+                    if sample.returncode == 0 and sample.stdout.strip():
+                        peak = max(int(v) for v in sample.stdout.splitlines())
+                        state["gpu_peak_pct"] = max(peak, state.get("gpu_peak_pct", 0))
+                        state["gpu_samples"] = state.get("gpu_samples", 0) + 1
             if now - last >= 5 or not last:
                 last = now
                 state.update(heartbeat=int(time.time()), elapsed_seconds=int(elapsed))
