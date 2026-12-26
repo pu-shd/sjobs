@@ -21,7 +21,7 @@ def init(cli, tmp_path, **opts):
         "--host",
         "local",
         "--workdir",
-        tmp_path,
+        tmp_path / "project",
         "--limits",
         path,
         "--policy",

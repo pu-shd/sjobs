@@ -87,6 +87,8 @@ def call(t, action, timeout=45, **data):
 def shell(t):
     """An interactive session is deliberately separate from the command protocol."""
     require(sys.stdin.isatty() and sys.stdout.isatty(), "Full access requires a trusted interactive terminal")
+    if t.get("identity"):
+        call(t, "doctor", modes=t["modes"])
     host = t["host"]
     argv = (
         [os.getenv("SHELL", "/bin/sh"), "-i"] if host == "local" else [*ssh_options(host)[:-1], "-tt", host]

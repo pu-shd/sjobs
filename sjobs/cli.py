@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import secrets
 import socket
 import subprocess
@@ -13,6 +14,18 @@ from pathlib import Path
 
 from . import __version__, config, jobs, policy, transport
 from .config import Error, name, require
+
+
+class Parser(argparse.ArgumentParser):
+    def __init__(self, *args, **kwargs):
+        kwargs["allow_abbrev"] = False
+        super().__init__(*args, **kwargs)
+
+    def error(self, message):
+        # Errors may contain the rejected value, including credentials or job payloads.
+        field = re.search(r"argument (--?[a-zA-Z0-9_-]+)", message)
+        hint = " for " + field[1] if field else ""
+        raise Error("Invalid arguments" + hint + ". See " + self.prog + " --help")
 
 
 def resources(p):
@@ -38,7 +51,7 @@ def resources(p):
 
 
 def parser():
-    p = argparse.ArgumentParser(
+    p = Parser(
         prog="sjobs",
         description="Manage research jobs on Slurm and authorized direct hosts.",
         epilog="Global flags can follow commands. Put the workload after --. Try sjobs run --help.",
@@ -65,6 +78,7 @@ def parser():
     q.add_argument("--account")
     q.add_argument("--partition")
     q.add_argument("--profile", choices=config.PROFILES, default="supervised")
+    q.add_argument("--remote-user", help="Literal remote username for a legacy $USER placeholder")
     q.add_argument("--from-env", type=Path, help="Import literal fields of an existing cluster.env")
     q.add_argument(
         "--replace", action="store_true", help="Replace an unbound target, invalidating its recipes"
@@ -195,6 +209,9 @@ def init(a):
             or "review"
         )
     chosen = a.workdir or legacy.get("REMOTE_PROJECT_DIR") or (str(Path.cwd()) if host == "local" else None)
+    if a.remote_user:
+        require(a.from_env and not a.workdir, "Use --remote-user only with --from-env and a legacy workdir")
+        chosen = re.sub(r"\$(?:USER\b|\{USER\})", name(a.remote_user, "remote username"), chosen or "")
     t = config.validate(
         {
             "name": name(a.alias),

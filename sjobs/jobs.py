@@ -7,6 +7,7 @@ import json
 import re
 import time
 from importlib.resources import files
+from pathlib import Path
 
 from . import policy
 from .config import directory, job_id, memory, minutes, name, read, require, write
@@ -91,6 +92,10 @@ def specification(t, a, argv):
         )
     else:
         require(not ids and not a.surplus, "GPU indices and surplus work are direct-only")
+    if a.runtime != "native" and t["host"] == "local":
+        require(
+            Path(t["workdir"]).resolve() != Path.home().resolve(), "Never mount the entire home directory"
+        )
     if a.runtime == "native":
         require(
             not (a.image or a.sha256 or a.network),

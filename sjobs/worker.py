@@ -319,6 +319,8 @@ def direct_states(root):
             ):
                 continue
             item = json.loads(path.read_text())
+            if item.get("hostname") != socket.gethostname():
+                continue
             check(item["job_id"] == path.parent.name, "Job metadata mismatch")
             if item["state"] in ACTIVE and time.time() - item["heartbeat"] > 45:
                 item.update(
@@ -380,6 +382,7 @@ def direct(root, spec, monitor):
             lease["container"] = "sjobs-" + jid
         state = {
             "job_id": jid,
+            "hostname": socket.gethostname(),
             "state": "STARTING",
             "heartbeat": int(time.time()),
             "cores": lease["cores"],
@@ -599,6 +602,11 @@ def route(data):
         return {"surplus_suspended": not data["resume"]}
     if action == "run":
         spec = data["spec"]
+        if spec["runtime"] != "native":
+            check(
+                root.resolve() != Path.home().resolve() and not (root / ".ssh").exists(),
+                "Choose a dedicated project for container mounts",
+            )
         validate_image(spec, root)
         if spec["mode"] == "slurm":
             return submit(root, data)
