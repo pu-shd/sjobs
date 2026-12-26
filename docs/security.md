@@ -33,6 +33,8 @@ sjobs run -t laptop --runtime docker --image "$image" --mem 512M --yes -- python
 
 Docker, Podman and Kiri jobs use read-only project access at `/work`, a writable per-job `/results`, a temporary filesystem, resource limits, no automatic pulls and no network unless explicitly enabled. The project mount includes all files present, even dotfiles and earlier results. Never mount your home or a tree containing secrets.
 
+With Colima or another VM, choose a dedicated project directory shared with the VM, such as a subdirectory under your home. A macOS temporary directory can be invisible to the engine. The [bind mount](https://docs.docker.com/engine/storage/bind-mounts/) must exist on the engine host and the container user must be able to write the results directory. Check job stderr for missing bind paths or permission errors. Keep private directories outside the mount.
+
 For Apptainer, build or convert offline from compute workloads on an authorized staging system. Use `sjobs image convert study.sif --source "$image" --yes` where Apptainer can pull. Confirm provenance and `sjobs image verify study.sif --sha256 HEX`. Stage on approved shared storage. Supply the digest and acknowledge site networking.
 
 ```sh

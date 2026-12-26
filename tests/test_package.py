@@ -144,3 +144,21 @@ def test_bad_release(monkeypatch):
     )
     with pytest.raises(ValueError):
         updater.latest()
+
+
+@pytest.mark.parametrize(
+    ("status", "entries", "expected"),
+    [(0, [], 0), (1, [{"name": "pu-shd/tap/sjobs"}], 0), (1, [], 1), (2, [{"name": "sjobs"}], 1)],
+)
+def test_brew_outdated_exit_status(bundles, tmp_path, monkeypatch, status, entries, expected):
+    """A named outdated formula returns 1 with a valid report. An error must stay an error."""
+    old, _ = bundles
+    (old.parent / "HOME_BREW").write_text("pu-shd/tap/sjobs")
+    fake = tmp_path / "brew"
+    payload = json.dumps({"formulae": entries})
+    fake.write_text(f"#!/bin/bash\nset -euo pipefail\necho '{payload}'\nexit {status}\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path) + ":" + os.environ["PATH"])
+    result = json.loads(run(old, "update", "--check", "--json", code=expected))
+    if not expected:
+        assert result["available"] is bool(entries)

@@ -130,3 +130,22 @@ def test_direct_gpu_env(tmp_path, monkeypatch):
     }
     args = command(spec, tmp_path, tmp_path / "results")
     assert "CUDA_VISIBLE_DEVICES=1" in args and "CUDA_VISIBLE_DEVICES=5" not in args
+
+
+@pytest.mark.parametrize("engine", ["docker", "podman", "kiri"])
+def test_require_shared_bind_paths(engine, tmp_path):
+    """A VM must not silently create an empty stand-in for an unshared host project."""
+    from sjobs.runtime import command
+
+    spec = {
+        "runtime": engine,
+        "argv": ["true"],
+        "network": False,
+        "cpus": 1,
+        "memory_mib": 128,
+        "image": "test",
+    }
+    args = command(spec, tmp_path, tmp_path / "results")
+    assert "--volume" not in args and args.count("--mount") == 2
+    assert f"type=bind,src={tmp_path},dst=/work,readonly" in args
+    assert f"type=bind,src={tmp_path}/results,dst=/results" in args
