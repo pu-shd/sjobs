@@ -1,0 +1,14 @@
+services:
+  smoke:
+    build: .
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 256m
+    cpus: 1
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+    working_dir: /tmp
+    entrypoint: ["python3","-I","-B","/usr/local/tools/smoke.py"]

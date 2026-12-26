@@ -1,0 +1,19 @@
+"""Run with python3 -I. Verify the release payload before executing it."""
+import hashlib
+import pathlib
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+if sys.version_info < (3,11):
+    raise SystemExit("sjobs needs Python 3.11 or newer on the client")
+url = "@URL@"
+with urllib.request.urlopen(url,timeout=30) as reply:
+    payload=reply.read(8388609)
+if hashlib.sha256(payload).hexdigest() != "@SHA@":
+    raise SystemExit("sjobs release checksum mismatch")
+with tempfile.TemporaryDirectory() as tmp:
+    path=pathlib.Path(tmp)/"sjobs.pyz"
+    path.write_bytes(payload)
+    raise SystemExit(subprocess.run([sys.executable,"-I",str(path),"install",*sys.argv[1:]],check=False).returncode)
