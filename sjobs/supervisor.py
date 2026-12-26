@@ -4,7 +4,7 @@ import contextlib
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .runtime import command
+    from .runtime import command, verify_inputs
 import json
 import os
 import resource
@@ -28,7 +28,7 @@ def supervise():
     spec = task["spec"]
     state = task["state"]
     lease = task["lease"]
-    cmd = command(spec, Path(task["root"]), folder, lease.get("container"))
+    cmd = []
     start = time.monotonic()
     last = 0.0
     process = None
@@ -82,6 +82,9 @@ def supervise():
     )
     last_gpu = 0.0
     try:
+        cmd = command(spec, Path(task["root"]), folder, lease.get("container"))
+        if spec["pins"]:
+            verify_inputs(spec, Path(task["root"]))
         with (folder / "stdout").open("wb") as out, (folder / "stderr").open("wb") as err:
             process = subprocess.Popen(
                 cmd,

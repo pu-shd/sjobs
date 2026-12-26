@@ -50,6 +50,22 @@ def safe_args(args):
 
 def specification(t, a, argv):
     mode = select(t, a.mode)
+    pins = {}
+    for entry in a.pin:
+        path, _, value = entry.partition("=")
+        require(
+            re.fullmatch("[A-Za-z0-9_./-]+", path)
+            and not path.startswith("/")
+            and ".." not in Path(path).parts
+            and re.fullmatch("[0-9a-f]{64}", value)
+            and path not in pins,
+            "Use --pin RELATIVE_PATH=SHA256",
+        )
+        pins[path] = value
+    if getattr(a, "recipe", None):
+        for arg in argv:
+            if arg.endswith((".py", ".sh", ".R", ".jl")):
+                require(arg in pins, "Pin the workload script with --pin FILE=SHA256 before using a recipe")
     need = minutes(a.time)
     mem = memory(a.mem)
     cpus = a.cpus
@@ -139,6 +155,7 @@ def specification(t, a, argv):
         "runtime": a.runtime,
         "image": a.image,
         "sha256": a.sha256,
+        "pins": pins,
         "network": a.network or a.runtime == "native",
         "surplus": a.surplus,
         "reserve_cpus": a.reserve_cpus,
@@ -220,7 +237,7 @@ def plan(t, a, argv):
         apply = True
     if a.dry_run:
         return preview
-    if not apply and (spec["mode"] == "direct" or a.runtime == "apptainer"):
+    if not apply and spec["mode"] == "direct":
         return {**preview, "next": "Review and add --yes to run"}
     pkg = files("sjobs")
     batch_code = pkg.joinpath("runtime.py").read_text()

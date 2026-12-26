@@ -1,7 +1,25 @@
 """Shared allocation and direct-job entry points. This file is bundled into each launch."""
 
+import hashlib
 import os
 from pathlib import Path
+
+
+def digest_of(path):
+    sha = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            sha.update(chunk)
+    return sha.hexdigest()
+
+
+def verify_inputs(spec, root):
+    for name, expected in spec.get("pins", {}).items():
+        path = root / name
+        if not path.is_file() or root.resolve() not in path.resolve().parents or digest_of(path) != expected:
+            raise ValueError("Input missing or digest changed")
+    if spec["runtime"] == "apptainer" and digest_of(Path(spec["image"])) != spec["sha256"]:
+        raise ValueError("SIF digest changed")
 
 
 def command(spec, root, output, container=None):
@@ -28,8 +46,11 @@ def command(spec, root, output, container=None):
         ]
         if spec["gpus"]:
             args.append("--nv")
-            if "CUDA_VISIBLE_DEVICES" in os.environ:
-                args += ["--env", "CUDA_VISIBLE_DEVICES=" + os.environ["CUDA_VISIBLE_DEVICES"]]
+            mask = (
+                ",".join(spec["gpu_ids"]) if spec["mode"] == "direct" else os.getenv("CUDA_VISIBLE_DEVICES")
+            )
+            if mask is not None:
+                args += ["--env", "CUDA_VISIBLE_DEVICES=" + mask]
         return args + [spec["image"], *argv]
     engine = "docker" if kind == "kiri" else kind
     args = [
@@ -67,6 +88,7 @@ def command(spec, root, output, container=None):
 def batch(spec):
     """Inside an allocation, construct the workload vector without a shell."""
     root = Path.cwd()
+    verify_inputs(spec, root)
     job = os.environ.get("SLURM_ARRAY_JOB_ID", os.environ["SLURM_JOB_ID"])
     if "SLURM_ARRAY_TASK_ID" in os.environ:
         job += "_" + os.environ["SLURM_ARRAY_TASK_ID"]

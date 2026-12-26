@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import fcntl
 import getpass
-import hashlib
 import json
 import os
 import re
@@ -293,15 +292,19 @@ def manage_directory(root, data):
     return {"exists": True, "results": safe_dir(root, "results").is_dir()}
 
 
+if __name__ != "__main__":
+    from .runtime import verify_inputs
+
+
 def validate_image(spec, root):
+    if spec["mode"] == "direct":
+        try:
+            verify_inputs(spec, root)
+        except (OSError, ValueError) as exc:
+            raise Refusal("Input or image digest mismatch, or file unavailable") from exc
     if spec["runtime"] == "apptainer":
         image = Path(spec["image"])
         check(image.is_absolute() and image.is_file(), "Choose a staged absolute SIF file path")
-        digest = hashlib.sha256()
-        with image.open("rb") as file:
-            for block in iter(lambda: file.read(1024 * 1024), b""):
-                digest.update(block)
-        check(digest.hexdigest() == spec["sha256"], "SIF checksum mismatch")
     elif spec["runtime"] != "native":
         engine = "docker" if spec["runtime"] == "kiri" else spec["runtime"]
         check(shutil.which(engine), "Container runtime unavailable")

@@ -100,3 +100,33 @@ def test_container_mount_scope(cli, tmp_path):
         "true",
         code=2,
     )
+
+
+def test_pinned_inputs(cli, demo):
+    """Queued and autonomous scripts are mutable even when the argument vector is identical."""
+    import hashlib
+
+    file = demo / "analysis.py"
+    file.write_text("print(42)")
+    pin = "analysis.py=" + hashlib.sha256(file.read_bytes()).hexdigest()
+    file.write_text("print('changed')")
+    result = cli("run", "--yes", "--pin", pin, "--", "python3", "analysis.py", code=4)
+    assert "digest" in result["error"].lower()
+    assert not (demo / "results").exists()
+
+
+def test_direct_gpu_env(tmp_path, monkeypatch):
+    """Direct Apptainer must receive the approved GPU IDs, never a stale submission host mask."""
+    from sjobs.runtime import command
+
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "5")
+    spec = {
+        "runtime": "apptainer",
+        "mode": "direct",
+        "argv": ["true"],
+        "image": "/image.sif",
+        "gpu_ids": ["1"],
+        "gpus": 1,
+    }
+    args = command(spec, tmp_path, tmp_path / "results")
+    assert "CUDA_VISIBLE_DEVICES=1" in args and "CUDA_VISIBLE_DEVICES=5" not in args

@@ -44,6 +44,13 @@ def resources(p):
     p.add_argument("--runtime", choices=config.RUNTIMES, default="native")
     p.add_argument("--image", help="Absolute SIF file or digest-pinned OCI image")
     p.add_argument("--sha256", help="SIF digest")
+    p.add_argument(
+        "--pin",
+        action="append",
+        default=[],
+        metavar="FILE=SHA256",
+        help="Check input file contents on the execution host",
+    )
     p.add_argument("--network", action="store_true", help="Accept host or runtime network access")
     p.add_argument("--surplus", action="store_true", help="Yield on CPU or memory pressure")
     p.add_argument("--reserve-cpus", type=int, default=1)

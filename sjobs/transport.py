@@ -60,6 +60,7 @@ def call(t, action, timeout=45, **data):
     else:
         cmd = [*ssh_options(host), host, shlex.join(["python3", "-I", "-c", BOOTSTRAP])]
     program = files("sjobs").joinpath("worker.py").read_text(encoding="utf8")
+    program += "\n" + files("sjobs").joinpath("runtime.py").read_text(encoding="utf8")
     payload = {
         "program": program,
         "action": action,
