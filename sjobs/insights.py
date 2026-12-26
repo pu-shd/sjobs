@@ -18,6 +18,13 @@ def utilization(data):
     for row in data.get("accounting", data.get("jobs", [])):
         if "." in row["job_id"]:
             continue
+        if row.get("runtime") in {"docker", "podman", "kiri"}:
+            for field in ("cpu_seconds", "max_rss_kib"):
+                if field in row:
+                    row["engine_client_" + field] = row.pop(field)
+            advice.append(
+                "The engine client cannot report workload CPU or peak memory. Check the engine's metrics."
+            )
         elapsed = str(row.get("elapsed_seconds", ""))
         cpu = str(row.get("cpus", len(row.get("cores", []))))
         used = row.get("cpu_seconds", seconds(row.get("total_cpu")))

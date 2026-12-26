@@ -159,6 +159,9 @@ def supervise():
             cpu_seconds=round(usage.ru_utime + usage.ru_stime, 3),
             max_rss_kib=int(usage.ru_maxrss / (1024 if sys.platform == "darwin" else 1)),
         )
+        if lease.get("container"):
+            for field in ("cpu_seconds", "max_rss_kib"):
+                state["engine_client_" + field] = state.pop(field)
         persist(folder, state)
 
 

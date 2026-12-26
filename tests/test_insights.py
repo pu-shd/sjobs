@@ -44,3 +44,22 @@ def test_history_avoids_command_text(cli, demo):
     jid = cli("run", "--yes", "--", "echo", "private-example")["job_id"]
     data = cli("history")
     assert data["receipts"][0]["job_id"] == jid and "private-example" not in str(data)
+
+
+@pytest.mark.parametrize("engine", ["docker", "podman", "kiri"])
+def test_container_accounting(engine):
+    """Engine client CPU time can look idle even when the container is saturated."""
+    row = {
+        "runtime": engine,
+        "job_id": "d-abc",
+        "state": "COMPLETED",
+        "cores": [0, 1],
+        "elapsed_seconds": 120,
+        "cpu_seconds": 0.1,
+        "max_rss_kib": 180,
+        "minutes": 5,
+    }
+    report = insights.utilization({"jobs": [row]})
+    assert "cpu_efficiency_pct" not in row
+    assert row["engine_client_cpu_seconds"] == 0.1 and row["engine_client_max_rss_kib"] == 180
+    assert row["time_used_pct"] == 40 and "occupancy" not in str(report["advice"])
