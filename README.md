@@ -58,4 +58,4 @@ sjobs skill install --agent claude --yes
 
 The first command builds a prompt locally. Review and redact it before pasting into ChatGPT, Claude or Gemini. The optional [agent skill](SKILL.md) also supports Codex and Gemini CLI. Try asking *“Check my site's policy, explain why my job is pending and suggest the smallest useful change. Show me the plan before submitting.”*
 
-[Operations and examples](docs/operations.md) · [Policy review](docs/policies.md) · [Agents, APIs and Ollama](docs/agents.md) · [Isolation and access](docs/security.md) · [Development](docs/development.md)
+[Operations and examples](docs/operations.md) · [Policy review](docs/policies.md) · [Agents, APIs and Ollama](docs/assistant.md) · [Isolation and access](docs/security.md) · [Development](docs/development.md)
