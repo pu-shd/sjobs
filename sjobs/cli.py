@@ -150,14 +150,17 @@ def parser():
     q.add_argument("--full", action="store_true", required=True)
     q = add("policy", "Review source documents, rules and resource decisions")
     sp = q.add_subparsers(dest="operation", required=True)
-    for op in ("show", "validate", "explain", "add", "read", "refresh", "diff", "approve", "check"):
+    for op in ("init", "show", "validate", "explain", "add", "read", "refresh", "diff", "approve", "check"):
         r = sp.add_parser(op)
         if op in ("add", "read", "refresh", "diff", "approve"):
             r.add_argument("source")
+        if op == "init":
+            r.add_argument("--selection", choices=["generic", "review"], required=True)
+            r.add_argument("--limits", type=Path)
         if op == "add":
             r.add_argument("--file")
             r.add_argument("--url")
-            r.add_argument("--repo", help="Local Git checkout")
+            r.add_argument("--repo", help="Local checkout or public GitHub owner/repo, defaults to AGENTS.md")
             r.add_argument("--ref", default="HEAD")
         if op == "approve":
             r.add_argument("--digest", required=True)
@@ -305,6 +308,11 @@ def execute(a, argv):
     if a.cmd in ("doctor", "discover", "status"):
         return overview(t, a)
     if a.cmd == "policy":
+        if a.operation == "init":
+            if a.dry_run:
+                return {"would_select": a.selection}
+            require(a.yes, "Confirm the selected policy with --yes")
+            return policy.choose(t, a.selection, a.limits)
         if a.operation in ("show", "validate", "explain"):
             result = policy.effective(t)
             if a.operation == "validate":

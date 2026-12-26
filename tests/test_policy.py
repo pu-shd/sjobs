@@ -293,3 +293,47 @@ def test_no_ssh_retry(monkeypatch):
         transport.ssh_options("host")
     assert error.value.code == 3 and len(calls) == 2
     assert "-oProxyCommand=false" in calls[-1] and "-O" in calls[-1] and "-oForwardAgent=no" in calls[-1]
+
+
+def test_github_pins_commit(cli, demo, monkeypatch):
+    """Resolve one commit before downloading a guide so revisions cannot be mixed."""
+    requests = []
+    sha = "f" * 40
+
+    def website(url):
+        requests.append(url)
+        if url.startswith("https://api.github.com/"):
+            return json.dumps({"sha": sha}).encode()
+        return b"One core"
+
+    monkeypatch.setattr(policy, "website", website)
+    cli("policy", "add", "lab", "--repo", "example/research")
+    assert requests[-1] == f"https://raw.githubusercontent.com/example/research/{sha}/AGENTS.md"
+    assert cli("policy", "read", "lab")["location"]["commit"] == sha
+    cli("policy", "init", "--selection", "generic", "--yes", code=2)
+
+
+def test_generic_override(cli, tmp_path):
+    """An initial unanswered prompt can be completed without retyping the resource."""
+    cli("init", "machine", "--host", "local", "--workdir", tmp_path)
+    assert not cli("policy", "init", "--selection", "generic", "--yes")["needs_review"]
+
+
+def test_manual_expiry(cli, demo, tmp_path, monkeypatch):
+    doc = tmp_path / "policy.md"
+    doc.write_text("Review required")
+    cli("policy", "add", "guide", "--file", doc)
+    monkeypatch.setattr(policy.time, "time", lambda: 10**10)
+    assert "Refresh guide" in cli("policy", "show")["needs_review"]
+
+
+def test_restricted_policy_page(monkeypatch):
+    """A protected web page should offer a local import without treating an error page as policy."""
+    import urllib.error
+
+    def blocked(url):
+        raise urllib.error.HTTPError(url, 403, "denied", {}, None)
+
+    monkeypatch.setattr(policy, "website", blocked)
+    with pytest.raises(config.Error, match="HTTP 403.*--file"):
+        policy.snapshot({"kind": "url", "path": "https://example.org/guide"})

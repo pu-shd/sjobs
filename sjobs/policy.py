@@ -232,7 +232,7 @@ def website(url):
 def load_document(loc):
     if loc["kind"] == "url":
         return extract(website(loc["path"]), loc["path"])
-    if loc["kind"] == "git":
+    if loc["kind"] in ("git", "github"):
         path = loc["file"]
         require(
             re.fullmatch(r"[a-zA-Z0-9_./ -]+", path)
@@ -242,6 +242,19 @@ def load_document(loc):
         )
         ref = loc["ref"]
         require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", ref), "Invalid Git revision")
+
+        if loc["kind"] == "github":
+            project = loc["path"]
+            require(
+                re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*", project),
+                "Invalid repository",
+            )
+            revision = urllib.parse.quote(ref, safe="")
+            commit = json.loads(website(f"https://api.github.com/repos/{project}/commits/{revision}"))["sha"]
+            require(re.fullmatch(r"[a-f0-9]{40}", commit), "Invalid commit from GitHub")
+            loc["commit"] = commit
+            url = f"https://raw.githubusercontent.com/{project}/{commit}/" + urllib.parse.quote(path)
+            return extract(website(url), path)
 
         def git(args):
             p = subprocess.run(
@@ -275,10 +288,32 @@ def snapshot(loc):
             "fetched": int(time.time()),
             "failed": False,
         }
+    except urllib.error.HTTPError as exc:
+        raise Error(
+            f"Policy request returned HTTP {exc.code}. Use the final public URL or import an authorized copy with --file."
+        ) from exc
     except Exception as exc:
         raise Error(
             "Cannot read policy. Use a readable file, checked-out Git document, or direct public HTTPS URL. PDF requires pdftotext."
         ) from exc
+
+
+def choose(t, selection, limits):
+    from .config import settings
+
+    with lock():
+        conf = settings()
+        require(conf["targets"].get(t["name"]) == t, "Settings changed, reload first")
+        require(
+            not t["sources"] or selection == "review",
+            "Reviewed rules cannot be waived by selecting a generic profile",
+        )
+        if limits:
+            t["limits"] = merge(t["limits"], json.loads(limits.read_text()))
+        t["selection"] = selection
+        conf["targets"][t["name"]] = t
+        write(directory() / "targets.json", conf)
+    return effective(t)
 
 
 def change_source(t, a):
@@ -294,8 +329,15 @@ def change_source(t, a):
             require(src not in t["sources"], "Source exists. Use refresh")
             require(a.file or a.url or a.repo, "Specify --file, --url or --repo with --file")
             if a.repo:
-                require(a.file and not a.url, "Choose --repo LOCAL_CHECKOUT --file RELATIVE_PATH")
-                loc = {"kind": "git", "path": str(Path(a.repo).resolve()), "file": a.file, "ref": a.ref}
+                require(not a.url, "Choose a repository or URL")
+                repository = Path(a.repo)
+                public = a.repo.removeprefix("https://github.com/").removesuffix(".git").rstrip("/")
+                loc = {
+                    "kind": "git" if repository.is_dir() else "github",
+                    "path": str(repository.resolve()) if repository.is_dir() else public,
+                    "file": a.file or "AGENTS.md",
+                    "ref": a.ref,
+                }
             elif a.url:
                 require(not a.file, "Use one source at a time")
                 loc = {"kind": "url", "path": a.url}
